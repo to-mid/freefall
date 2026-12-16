@@ -51,7 +51,7 @@ jobs:
         run: |
           scripts/check_dmg.sh
           APP=build/dmg/stage/Freefall.app
-          lipo -verify_arch x86_64 "$APP/Contents/MacOS/Freefall"
+          lipo "$APP/Contents/MacOS/Freefall" -verify_arch x86_64
           "$APP/Contents/Resources/brain/python/bin/python3" -I -c 'import platform; assert platform.machine() == "x86_64"'
           cp dist/Freefall.dmg dist/Freefall-macOS-x86_64.dmg
           shasum -a 256 dist/Freefall-macOS-x86_64.dmg > dist/SHA256SUMS-intel
