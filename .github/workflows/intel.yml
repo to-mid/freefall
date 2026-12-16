@@ -32,6 +32,10 @@ jobs:
           assert digest.startswith('sha256:') and len(digest)==71, 'Missing GitHub asset SHA256'
           text=text.replace(old,new).replace('296f0903cccda15a5c9d3d8393cd2204718aeffd9b095a00f812d75c7b1c0967',digest[7:]).replace('"aarch64-apple-darwin"','"x86_64-apple-darwin"')
           text=text.replace('            "--only-binary",\n            ":all:",', '            "--only-binary",\n            ":all:",\n            "--no-binary",\n            "cryptography",')
+          anchor = '    log(f"brain installed with {len(rows)} hash-locked dependencies")'
+          cleanup = '    for sbom in app.glob("Contents/Resources/brain/python/lib/python*/site-packages/cryptography-*.dist-info/sboms/*.json"):\n        data = sbom.read_text().replace(str(ROOT), "/build/freefall").replace(str(Path.home()), "/build")\n        json.loads(data)\n        sbom.write_text(data)\n'
+          assert anchor in text
+          text=text.replace(anchor, cleanup + anchor)
           p.write_text(text)
           p=Path('scripts/build_dmg.sh')
           text=p.read_text().replace('[ "$(uname -m)" = arm64 ]','[ "$(uname -m)" = x86_64 ]')
