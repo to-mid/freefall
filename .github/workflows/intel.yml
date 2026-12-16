@@ -1,0 +1,57 @@
+name: Build Intel macOS
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  intel:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Adapt bundled runtime and lock for Intel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(uname -m)" = x86_64
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess, json
+          p=Path('scripts/dmg_brain.py')
+          text=p.read_text()
+          old='cpython-3.13.18+20261124-aarch64-apple-darwin-install_only_stripped.tar.gz'
+          new=old.replace('aarch64','x86_64')
+          release=json.loads(subprocess.check_output(['gh','api','repos/astral-sh/python-build-standalone/releases/tags/20261124']))
+          asset=next(a for a in release['assets'] if a['name']==new)
+          digest=asset.get('digest','')
+          assert digest.startswith('sha256:') and len(digest)==71, 'Missing GitHub asset SHA256'
+          text=text.replace(old,new).replace('296f0903cccda15a5c9d3d8393cd2204718aeffd9b095a00f812d75c7b1c0967',digest[7:]).replace('"aarch64-apple-darwin"','"x86_64-apple-darwin"')
+          p.write_text(text)
+          p=Path('scripts/build_dmg.sh')
+          text=p.read_text().replace('[ "$(uname -m)" = arm64 ]','[ "$(uname -m)" = x86_64 ]')
+          p.write_text(text)
+          PY
+          python3 -m pip install uv
+          python3 scripts/dmg_brain.py lock
+      - name: Build bundled Intel DMG
+        run: scripts/build_dmg.sh
+      - name: Check bundled app and architecture
+        run: |
+          scripts/check_dmg.sh
+          APP=build/dmg/stage/Freefall.app
+          lipo -verify_arch x86_64 "$APP/Contents/MacOS/Freefall"
+          "$APP/Contents/Resources/brain/python/bin/python3" -I -c 'import platform; assert platform.machine() == "x86_64"'
+          cp dist/Freefall.dmg dist/Freefall-macOS-x86_64.dmg
+          shasum -a 256 dist/Freefall-macOS-x86_64.dmg > dist/SHA256SUMS-intel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Freefall-macOS-x86_64
+          path: |
+            dist/Freefall-macOS-x86_64.dmg
+            dist/SHA256SUMS-intel
+          if-no-files-found: error
